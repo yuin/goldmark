@@ -1362,3 +1362,23 @@ x
 <p>&lt;/b/&gt;</p>
 <p>x</p>
 //= = = = = = = = = = = = = = = = = = = = = = = =//
+
+
+91: lone closing tags of raw text elements each start a separate HTML block
+//- - - - - - - - -//
+</script>
+foo
+
+</style>
+bar
+
+</pre>
+baz
+//- - - - - - - - -//
+</script>
+foo
+</style>
+bar
+</pre>
+baz
+//= = = = = = = = = = = = = = = = = = = = = = = =//
