@@ -741,8 +741,8 @@ func (e *commonMark) renderText(
 				last, _ = lastRune(n, source)
 			}
 
-			// firstRune is optimzed to avoid decoding the whole string of the next sibling node.
-			first, _ := firstRune(n.NextSibling(), source)
+			// firstRune decodes only the first rune of the following nodes.
+			first, _ := firstRune(n, source)
 			if e.config.LineBreakStrategy.SoftLineBreak(last, first) {
 				_ = w.WriteByte('\n')
 			}
@@ -756,28 +756,70 @@ func (e *commonMark) renderText(
 	return ast.WalkContinue, nil
 }
 
-func lastRune(n ast.Node, source []byte) (rune, bool) {
-	for cur := n; cur != nil; cur = cur.PreviousSibling() {
-		inline, ok := cur.(ast.InlineNode)
-		if !ok {
-			break
-		}
-		r, ok := inline.LastRune(source)
-		if ok {
-			return r, true
-		}
-	}
-	return 0, false
+// maxRuneScan bounds the number of nodes visited while looking for a rune.
+const maxRuneScan = 16
+
+// firstRune returns the first rune rendered after n.
+func firstRune(n ast.Node, source []byte) (rune, bool) {
+	return adjacentRune(n, source, true)
 }
 
-func firstRune(n ast.Node, source []byte) (rune, bool) {
-	for cur := n; cur != nil; cur = cur.NextSibling() {
-		inline, ok := cur.(ast.InlineNode)
-		if !ok {
-			break
+// lastRune returns the last rune rendered up to and including n.
+func lastRune(n ast.Node, source []byte) (rune, bool) {
+	budget := maxRuneScan
+	if r, ok := nodeRune(n, source, false, &budget); ok {
+		return r, true
+	}
+	return adjacentRune(n, source, false)
+}
+
+// adjacentRune searches the inline nodes following n (forward) or preceding n
+// (backward) for a visible rune. If n is the last (first) child of an inline
+// container, the search continues with the siblings of that container.
+func adjacentRune(n ast.Node, source []byte, forward bool) (rune, bool) {
+	budget := maxRuneScan
+	node := n
+	for {
+		for sib := sibling(node, forward); sib != nil; sib = sibling(sib, forward) {
+			if _, ok := sib.(ast.InlineNode); !ok {
+				return 0, false
+			}
+			budget--
+			if budget <= 0 {
+				return 0, false
+			}
+			if r, ok := nodeRune(sib, source, forward, &budget); ok {
+				return r, true
+			}
 		}
-		r, ok := inline.FirstRune(source)
-		if ok {
+		node = node.Parent()
+		if _, ok := node.(ast.InlineNode); !ok {
+			return 0, false
+		}
+	}
+}
+
+func sibling(n ast.Node, forward bool) ast.Node {
+	if forward {
+		return n.NextSibling()
+	}
+	return n.PreviousSibling()
+}
+
+func nodeRune(n ast.Node, source []byte, forward bool, budget *int) (rune, bool) {
+	if runer, ok := n.(ast.InlineNode); ok {
+		if forward {
+			return runer.FirstRune(source)
+		}
+		return runer.LastRune(source)
+	}
+	child := n.LastChild()
+	if forward {
+		child = n.FirstChild()
+	}
+	for ; child != nil && *budget > 0; child = sibling(child, forward) {
+		*budget--
+		if r, ok := nodeRune(child, source, forward, budget); ok {
 			return r, true
 		}
 	}

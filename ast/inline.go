@@ -33,35 +33,55 @@ func (w *fourByteWriter) Write(p []byte) (n int, err error) {
 	return written, nil
 }
 
-// FirstRune implements [InlineNode].FirstRune.
-func (b *BaseInline) FirstRune(source []byte) (rune, bool) {
-	for cur := b.self; cur != nil; cur = cur.FirstChild() {
-		if t, ok := cur.(*Text); ok {
-			var fbw fourByteWriter
-			_, _ = t.Value.WriteTo(&fbw, source)
-			if fbw.written == 0 {
-				return 0, false
+// maxChildRuneScan bounds the number of descendants visited by BaseInline.
+const maxChildRuneScan = 64
+
+func childRune(node Node, source []byte, first bool, budget *int) (rune, bool) {
+	child := node.LastChild()
+	if first {
+		child = node.FirstChild()
+	}
+	for child != nil && *budget > 0 {
+		*budget--
+		var r rune
+		var ok bool
+		if inline, isInline := child.(InlineNode); isInline {
+			if first {
+				r, ok = inline.FirstRune(source)
+			} else {
+				r, ok = inline.LastRune(source)
 			}
-			return util.ToRune(fbw.buf[:], 0), true
+		} else {
+			r, ok = childRune(child, source, first, budget)
+		}
+		if ok {
+			return r, true
+		}
+		if first {
+			child = child.NextSibling()
+		} else {
+			child = child.PreviousSibling()
 		}
 	}
-
 	return 0, false
+}
+
+// FirstRune implements [InlineNode].FirstRune.
+func (b *BaseInline) FirstRune(source []byte) (rune, bool) {
+	if b.self == nil {
+		return 0, false
+	}
+	budget := maxChildRuneScan
+	return childRune(b.self, source, true, &budget)
 }
 
 // LastRune implements [InlineNode].LastRune.
 func (b *BaseInline) LastRune(source []byte) (rune, bool) {
-	for cur := b.self; cur != nil; cur = cur.LastChild() {
-		if t, ok := cur.(*Text); ok {
-			v := t.Value.Value(source)
-			if len(v) == 0 {
-				return 0, false
-			}
-			return util.ToRune(util.StringToReadOnlyBytes(v), len(v)-1), true
-		}
+	if b.self == nil {
+		return 0, false
 	}
-
-	return 0, false
+	budget := maxChildRuneScan
+	return childRune(b.self, source, false, &budget)
 }
 
 var _ InlineNode = (*Text)(nil)
@@ -549,6 +569,24 @@ type AutoLink struct {
 	// Text is the original text as parsed from source, including any
 	// surrounding syntax characters (e.g. "<" and ">" for CommonMark autolinks).
 	Text text.SingleLineValue
+}
+
+// FirstRune implements [InlineNode].FirstRune.
+func (n *AutoLink) FirstRune(source []byte) (rune, bool) {
+	v := n.Label.Value(source)
+	if len(v) == 0 {
+		return 0, false
+	}
+	return util.ToRune(util.StringToReadOnlyBytes(v), 0), true
+}
+
+// LastRune implements [InlineNode].LastRune.
+func (n *AutoLink) LastRune(source []byte) (rune, bool) {
+	v := n.Label.Value(source)
+	if len(v) == 0 {
+		return 0, false
+	}
+	return util.ToRune(util.StringToReadOnlyBytes(v), len(v)-1), true
 }
 
 // AutoLinkOption is an option for AutoLink nodes.

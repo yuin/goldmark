@@ -9,6 +9,64 @@ import (
 	"github.com/yuin/goldmark/v2/testutil"
 )
 
+func TestLineBreaksAroundInlineNodes(t *testing.T) {
+	tests := []struct {
+		name, source, css, simple string
+	}{
+		{"link code", "commit\n[`abc`](https://example.com)の",
+			"<p>commit\n<a href=\"https://example.com\"><code>abc</code></a>の</p>\n", ""},
+		{"autolink", "See\n<https://example.com>の",
+			"<p>See\n<a href=\"https://example.com\">https://example.com</a>の</p>\n", ""},
+		{"image", "See\n![図](a.png)\nagain",
+			"<p>See<img src=\"a.png\" alt=\"図\">again</p>\n",
+			"<p>See\n<img src=\"a.png\" alt=\"図\">\nagain</p>\n"},
+		{"japanese before image", "日本\n![語](a.png)",
+			"<p>日本<img src=\"a.png\" alt=\"語\"></p>\n",
+			"<p>日本<img src=\"a.png\" alt=\"語\"></p>\n"},
+		{"empty image", "See\n![](a.png)の",
+			"<p>See<img src=\"a.png\" alt=\"\">の</p>\n",
+			"<p>See\n<img src=\"a.png\" alt=\"\">の</p>\n"},
+		{"image next to japanese", "あ\n![](a.png)\nい",
+			"<p>あ<img src=\"a.png\" alt=\"\">い</p>\n", ""},
+		{"link boundary", "[*a*\n](https://example.com)の",
+			"<p><a href=\"https://example.com\"><em>a</em></a>の</p>\n",
+			"<p><a href=\"https://example.com\"><em>a</em>\n</a>の</p>\n"},
+		{"nested content", "[*あ*\n](https://example.com)の",
+			"<p><a href=\"https://example.com\"><em>あ</em></a>の</p>\n", ""},
+		{"code last", "[`abc`](https://example.com)\n日本",
+			"<p><a href=\"https://example.com\"><code>abc</code></a>日本</p>\n",
+			"<p><a href=\"https://example.com\"><code>abc</code></a>\n日本</p>\n"},
+		{"image alt", "![a\n](a.png)日本",
+			"<p><img src=\"a.png\" alt=\"a\">日本</p>\n",
+			"<p><img src=\"a.png\" alt=\"a\n\">日本</p>\n"},
+	}
+	strategies := []struct {
+		name     string
+		strategy html.LineBreakStrategy
+	}{
+		{"css", html.CSSText3LineBreakStrategy},
+		{"simple", html.SimpleEastAsianLineBreakStrategy},
+	}
+	for _, strategy := range strategies {
+		markdown := testutil.NewMarkdownToStringFunc(parser.New(), html.New(html.WithLineBreakStrategy(strategy.strategy)))
+		for _, tc := range tests {
+			t.Run(strategy.name+"/"+tc.name, func(t *testing.T) {
+				want := tc.css
+				if strategy.name == "simple" && tc.simple != "" {
+					want = tc.simple
+				}
+				got, err := markdown(tc.source)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got != want {
+					t.Errorf("got %q, want %q", got, want)
+				}
+			})
+		}
+	}
+}
+
 func TestEscapedSpace(t *testing.T) {
 	markdown := testutil.NewMarkdownToStringFunc(
 		parser.New(),

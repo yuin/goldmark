@@ -1,6 +1,8 @@
 package ast
 
 import (
+	"strconv"
+
 	gast "github.com/yuin/goldmark/v2/ast"
 	"github.com/yuin/goldmark/v2/text"
 )
@@ -21,6 +23,22 @@ type FootnoteReference struct {
 	// RefIndex is the position of this reference among all references
 	// to the same FootnoteDefinition (0-based).
 	RefIndex int
+}
+
+// FirstRune implements [ast.InlineNode].FirstRune.
+func (n *FootnoteReference) FirstRune(_ []byte) (rune, bool) {
+	if n.Index < 0 {
+		return 0, false
+	}
+	return rune(strconv.Itoa(n.Index)[0]), true
+}
+
+// LastRune implements [ast.InlineNode].LastRune.
+func (n *FootnoteReference) LastRune(_ []byte) (rune, bool) {
+	if n.Index < 0 {
+		return 0, false
+	}
+	return rune('0' + n.Index%10), true
 }
 
 // Dump implements Node.Dump.
