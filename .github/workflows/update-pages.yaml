@@ -1,0 +1,68 @@
+name: Update pages branch
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-pages
+  cancel-in-progress: false
+
+jobs:
+  update-pages:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout pages branch
+        uses: actions/checkout@v4
+        with:
+          ref: pages
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Update goldmark/v2 playground
+        if: startsWith(github.ref_name, 'v2.')
+        working-directory: src/playground/v2
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd wasm
+          go get "github.com/yuin/goldmark/v2@${TAG}"
+          cd ..
+          make
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "chore: update goldmark/v2 dependency"
+          git push origin pages
+
+      - name: Update goldmark playground
+        if: startsWith(github.ref_name, 'v1.')
+        working-directory: src/playground
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd wasm
+          go get "github.com/yuin/goldmark@${TAG}"
+          cd ..
+          make
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "chore: update goldmark dependency"
+          git push origin pages
