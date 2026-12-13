@@ -1,6 +1,12 @@
 package extension
 
-import "github.com/yuin/goldmark/v2/renderer/html"
+import (
+	gast "github.com/yuin/goldmark/v2/ast"
+	"github.com/yuin/goldmark/v2/parser"
+	"github.com/yuin/goldmark/v2/renderer/html"
+	"github.com/yuin/goldmark/v2/text"
+	"github.com/yuin/goldmark/v2/util"
+)
 
 type withXHTML struct {
 	value bool
@@ -28,6 +34,21 @@ func WithXHTML() interface {
 	return &withXHTML{value: true}
 }
 
+type withAttribute struct{}
+
+func (o *withAttribute) applyDefinitionListParserOption(c *definitionListParserConfig) {
+	c.Attribute = true
+}
+
+// WithAttribute is a functional option that enables custom attributes.
+// For definition lists, a trailing attribute block of a term is parsed as
+// attributes of the term even if [parser.WithAttribute] is not enabled.
+func WithAttribute() interface {
+	DefinitionListParserOption
+} {
+	return &withAttribute{}
+}
+
 type withIsInTightBlockFunc struct {
 	IsInTightBlockFunc html.IsInTightBlockFunc
 }
@@ -42,4 +63,47 @@ func WithIsInTightBlockFunc(f html.IsInTightBlockFunc) interface {
 	TaskListItemHTMLRendererOption
 } {
 	return &withIsInTightBlockFunc{IsInTightBlockFunc: f}
+}
+
+func parseLastLineAttributes(node gast.BlockNode, reader text.Reader) {
+	lastIndex := len(node.Source()) - 1
+	if lastIndex < 0 {
+		return
+	}
+	lastLine := node.Source()[lastIndex]
+	lr := text.NewReader(reader.Source(), reader.Decoder())
+	lr.SetPosition(0, lastLine)
+
+	var start text.Segment
+	var sl int
+	for {
+		c := lr.Peek()
+		if c == text.EOF || c == '\n' {
+			break
+		}
+		if c == '\\' {
+			lr.Advance(1)
+			if util.IsPunct(lr.Peek()) {
+				lr.Advance(1)
+			}
+			continue
+		}
+		if c == '{' {
+			sl, start = lr.Position()
+			attrs, ok := parser.ParseAttributes(lr)
+			if ok {
+				if nl, _ := lr.PeekLine(); nl == nil || util.IsBlank(nl) {
+					for _, attr := range attrs {
+						node.SetAttribute(attr.Name, attr.Value)
+					}
+					lastLine.Stop = start.Start
+					lastLine = lastLine.TrimRightSpace(reader.Source())
+					node.Source()[lastIndex] = lastLine
+					return
+				}
+			}
+			lr.SetPosition(sl, start)
+		}
+		lr.Advance(1)
+	}
 }

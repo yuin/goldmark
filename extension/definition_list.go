@@ -99,13 +99,27 @@ func (b *definitionListParser) CanAcceptIndentedLine() bool {
 	return false
 }
 
-type definitionDescriptionParser struct {
+type definitionListParserConfig struct {
+	Attribute bool
+
+	parserConfig *parser.Config
 }
 
-var defaultDefinitionDescriptionParser = &definitionDescriptionParser{}
+func (c *definitionListParserConfig) attribute() bool {
+	return c.Attribute || (c.parserConfig != nil && c.parserConfig.Attribute)
+}
 
-func newDefinitionDescriptionParser() parser.BlockParser {
-	return defaultDefinitionDescriptionParser
+// DefinitionListParserOption is a functional option for the definition list parser extension.
+type DefinitionListParserOption interface {
+	applyDefinitionListParserOption(*definitionListParserConfig)
+}
+
+type definitionDescriptionParser struct {
+	config *definitionListParserConfig
+}
+
+func newDefinitionDescriptionParser(config *definitionListParserConfig) parser.BlockParser {
+	return &definitionDescriptionParser{config: config}
 }
 
 func (b *definitionDescriptionParser) Trigger() []byte {
@@ -132,6 +146,9 @@ func (b *definitionDescriptionParser) Open(
 		for i := range l {
 			term := ast.NewDefinitionTerm()
 			term.AppendSource(lines[i].TrimRightSpace(reader.Source()))
+			if b.config.attribute() {
+				parseLastLineAttributes(term, reader)
+			}
 			list.AppendChild(term)
 		}
 		para.Parent().RemoveChild(para)
@@ -244,18 +261,27 @@ func (r *definitionListHTMLRendererExtension) renderDefinitionDescription(
 }
 
 type definitionListParserExtension struct {
+	config definitionListParserConfig
 }
 
 // NewDefinitionListParser returns a new parser.Extension for parsing PHP Markdown Extra Definition lists.
-func NewDefinitionListParser() parser.Extension {
-	return &definitionListParserExtension{}
+//
+// If [parser.WithAttribute] is enabled in the parser or [WithAttribute] is passed to this function,
+// a trailing attribute block such as `Term {#term-id .cls}` is parsed as attributes of the definition term.
+func NewDefinitionListParser(opts ...DefinitionListParserOption) parser.Extension {
+	e := &definitionListParserExtension{}
+	for _, opt := range opts {
+		opt.applyDefinitionListParserOption(&e.config)
+	}
+	return e
 }
 
-func (e *definitionListParserExtension) ParserOptions(_ *parser.Config) []parser.Option {
+func (e *definitionListParserExtension) ParserOptions(c *parser.Config) []parser.Option {
+	e.config.parserConfig = c
 	return []parser.Option{
 		parser.WithBlockParsers(
 			util.Prioritized(newDefinitionListParser(), 101),
-			util.Prioritized(newDefinitionDescriptionParser(), 102),
+			util.Prioritized(newDefinitionDescriptionParser(&e.config), 102),
 		),
 	}
 }
