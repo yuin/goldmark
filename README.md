@@ -232,7 +232,7 @@ if "<p>こんにちは、 <del>世界</del> 。</p>\n" != buf.String() {
 | `parser.WithParagraphTransformers` | `[]util.PrioritizedValue[parser.ParagraphTransformer]` | Transformers for transforming paragraph nodes. |
 | `parser.WithASTTransformers` | `[]util.PrioritizedValue[parser.ASTTransformer]` | Transformers for transforming an AST. |
 | `parser.WithAutoHeadingID` | `-` | Enables auto heading ids. |
-| `parser.WithAttribute` | `-` | Enables custom attributes. Currently only headings supports attributes. |
+| `parser.WithAttribute` | `-` | Enables custom attributes. |
 | `parser.WithIDGenerator` | `parser.IDGenerator` |  Generator for heading ids. |
 | `parser.WithDefaultParsers` | `bool` | Enables default parsers. Default is true. |
 | `parser.WithEscapedSpace` | `-` | Enables escaped space. This is useful for CJK users. |
@@ -419,7 +419,10 @@ Create extensions with the `New*` constructors (e.g. `extension.NewTableParser()
 ### Attributes
 The `parser.WithAttribute` option allows you to define attributes on some elements.
 
-Currently only headings support attributes.
+Supported elements:
+
+- Headings
+- Terms in Definition Lists
 
 **Attributes are being discussed in the
 [CommonMark forum](https://talk.commonmark.org/t/consistent-attribute-syntax/272).
@@ -437,6 +440,11 @@ This syntax may possibly change in the future.**
 ```
 heading {#id .className attrName=attrValue}
 ============
+```
+
+```
+term {#term}
+:    definition
 ```
 
 Attributes specification is almost the same as HTML attributes.
