@@ -1402,3 +1402,19 @@ c</p>
 <p>\\\\<br />
 d</p>
 //= = = = = = = = = = = = = = = = = = = = = = = =//
+
+
+93: A block tag name followed by another character at the end of input is not an HTML block
+//- - - - - - - - -//
+<p!
+//- - - - - - - - -//
+<p>&lt;p!</p>
+//= = = = = = = = = = = = = = = = = = = = = = = =//
+
+
+94: A block tag name at the end of input starts an HTML block
+//- - - - - - - - -//
+<div
+//- - - - - - - - -//
+<div
+//= = = = = = = = = = = = = = = = = = = = = = = =//
