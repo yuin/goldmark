@@ -1333,8 +1333,12 @@ func (p *parser) parseBlock(block text.BlockReader, parent ast.Node, pc Context)
 			if end > 0 && line[end-1] == '\r' {
 				end--
 			}
+			backslashes := 0
+			for i := end - 1; i >= 0 && line[i] == '\\'; i-- {
+				backslashes++
+			}
 			switch {
-			case end > 0 && line[end-1] == '\\' && (end < 2 || line[end-2] != '\\'):
+			case backslashes%2 == 1:
 				// ends with an unescaped backslash: a hard, visible line break.
 				lineLength = end - 1
 				lineBreakFlags = lineBreakHard | lineBreakVisible

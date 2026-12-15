@@ -1382,3 +1382,23 @@ bar
 </pre>
 baz
 //= = = = = = = = = = = = = = = = = = = = = = = =//
+
+
+92: Odd number of backslashes before a line ending is an escaped backslash and a hard line break
+//- - - - - - - - -//
+\\\\\\
+b
+
+\\\\\\\\
+c
+
+\\\\\\\\\\
+d
+//- - - - - - - - -//
+<p>\\<br />
+b</p>
+<p>\\\\
+c</p>
+<p>\\\\<br />
+d</p>
+//= = = = = = = = = = = = = = = = = = = = = = = =//
