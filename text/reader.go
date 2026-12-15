@@ -30,6 +30,10 @@ type Reader interface {
 	// PeekLine returns the current line without advancing the internal pointer.
 	PeekLine() ([]byte, Segment)
 
+	// IsBlankLine returns true if the rest of the current line is blank.
+	// It is true at the end of the input.
+	IsBlankLine() bool
+
 	// PrecedingCharacter returns a character just before current internal pointer.
 	PrecedingCharacter() rune
 
@@ -95,6 +99,31 @@ type reader struct {
 	head         int
 	lineOffset   int
 	decoder      Decoder
+	blank        blankCache
+}
+
+type blankCache struct {
+	stop int
+	from int
+	next int
+}
+
+func (c *blankCache) isBlank(src []byte, seg Segment) bool {
+	if c.stop != seg.Stop || seg.Start < c.from || seg.Start > c.next {
+		i := seg.Start
+		for i < seg.Stop && util.IsSpace(src[i]) {
+			i++
+		}
+		c.stop, c.from, c.next = seg.Stop, seg.Start, i
+	}
+	return c.next >= seg.Stop
+}
+
+func (r *reader) IsBlankLine() bool {
+	if r.pos.Start < 0 || r.pos.Start >= r.sourceLength || r.pos.Start >= r.pos.Stop {
+		return true
+	}
+	return r.blank.isBlank(r.source, r.pos)
 }
 
 // NewReader return a new Reader that can read UTF-8 bytes, decoding
@@ -189,34 +218,53 @@ func (r *reader) PrecedingCharacter() rune {
 
 func (r *reader) Advance(n int) {
 	if n < r.pos.Stop-r.pos.Start && r.pos.Padding == 0 {
-		// The advanced range contains no tab, so lineOffset (if already
-		// known) can be updated by exactly n instead of being invalidated
-		// and recomputed from the line head on the next LineOffset call.
+		// lineOffset (if already known) is updated incrementally instead of
+		// being recomputed from the line head on the next LineOffset call.
 		if r.lineOffset >= 0 {
-			if bytes.IndexByte(r.source[r.pos.Start:r.pos.Start+n], '\t') == -1 {
+			advanced := r.source[r.pos.Start : r.pos.Start+n]
+			if bytes.IndexByte(advanced, '\t') == -1 {
 				r.lineOffset += n
 			} else {
-				r.lineOffset = -1
+				for _, c := range advanced {
+					if c == '\t' {
+						r.lineOffset += util.TabWidth(r.lineOffset)
+					} else {
+						r.lineOffset++
+					}
+				}
 			}
 		}
 		r.pos.Start += n
 		r.peekedLine = nil
 		return
 	}
-	r.lineOffset = -1
 	r.peekedLine = nil
 	l := r.sourceLength
+	lo := r.lineOffset
 	for ; n > 0 && r.pos.Start < l; n-- {
 		if r.pos.Padding != 0 {
 			r.pos.Padding--
+			if lo >= 0 {
+				lo++
+			}
 			continue
 		}
-		if r.source[r.pos.Start] == '\n' {
+		c := r.source[r.pos.Start]
+		if c == '\n' {
 			r.AdvanceLine()
+			lo = -1
 			continue
+		}
+		if lo >= 0 {
+			if c == '\t' {
+				lo += util.TabWidth(lo)
+			} else {
+				lo++
+			}
 		}
 		r.pos.Start++
 	}
+	r.lineOffset = lo
 }
 
 func (r *reader) AdvanceAndSetPadding(n, padding int) {
@@ -231,7 +279,7 @@ func (r *reader) AdvanceToEOL() {
 		return
 	}
 
-	r.lineOffset = -1
+	oldStart, oldPadding := r.pos.Start, r.pos.Padding
 	i := -1
 	if r.peekedLine != nil {
 		r.pos.Start += len(r.peekedLine) - r.pos.Padding - 1
@@ -249,6 +297,9 @@ func (r *reader) AdvanceToEOL() {
 		r.pos.Start = r.sourceLength
 	}
 	r.pos.Padding = 0
+	if r.pos.Start != oldStart || oldPadding != 0 {
+		r.lineOffset = -1
+	}
 }
 
 func (r *reader) AdvanceLine() {
@@ -282,6 +333,9 @@ func (r *reader) SetPosition(line int, pos Segment) {
 }
 
 func (r *reader) SetPadding(v int) {
+	if r.lineOffset >= 0 {
+		r.lineOffset += r.pos.Padding - v
+	}
 	r.pos.Padding = v
 }
 
@@ -317,6 +371,7 @@ type blockReader struct {
 	last       int
 	lineOffset int
 	decoder    Decoder
+	blank      blankCache
 }
 
 // NewBlockReader returns a new BlockReader, decoding constructed Values
@@ -437,6 +492,13 @@ func (r *blockReader) Peek() byte {
 		return r.source[r.pos.Start]
 	}
 	return EOF
+}
+
+func (r *blockReader) IsBlankLine() bool {
+	if r.line >= len(r.segments) || r.pos.Start < 0 || r.pos.Start >= r.last {
+		return true
+	}
+	return r.blank.isBlank(r.source, r.pos)
 }
 
 func (r *blockReader) PeekLine() ([]byte, Segment) {

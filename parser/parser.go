@@ -1236,7 +1236,7 @@ func (p *parser) parseBlocks(parent ast.Node, reader text.Reader, pc Context) {
 					reader.AdvanceLine()
 					return
 				}
-				curLineBlank = append(curLineBlank, util.IsBlank(line))
+				curLineBlank = append(curLineBlank, reader.IsBlankLine())
 				// If node is a paragraph, p.openBlocks determines whether it is continuable.
 				// So we do not process paragraphs here.
 				if !ast.IsParagraph(be.Node) {
