@@ -922,8 +922,9 @@ func (p *parser) Parse(reader text.Reader, opts ...ParseOption) ast.Node {
 
 func (p *parser) transformParagraph(node *ast.Paragraph, reader text.Reader, pc Context) bool {
 	for _, pt := range p.paragraphTransformers {
+		next := node.NextSibling()
 		pt.Transform(node, reader, pc)
-		if node.Parent() == nil {
+		if node.Parent() == nil || node.NextSibling() != next {
 			return true
 		}
 	}

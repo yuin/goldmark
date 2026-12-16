@@ -121,3 +121,16 @@ func TestASTInlineNodeText(t *testing.T) {
 	}
 
 }
+
+func TestTablePosInterruptingParagraph(t *testing.T) {
+	source := []byte("Paragraph\n| a | b |\n| - | - |\n| 1 | 2 |\n")
+	md := goldmark.New(goldmark.WithExtensions(Table))
+	n := md.Parser().Parse(text.NewReader(source))
+	table := n.LastChild()
+	if table.Pos() != 10 {
+		t.Errorf("unexpected position for table: got %d, want 10", table.Pos())
+	}
+	if table.FirstChild().Pos() != 10 {
+		t.Errorf("unexpected position for table header: got %d, want 10", table.FirstChild().Pos())
+	}
+}

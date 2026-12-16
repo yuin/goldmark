@@ -291,3 +291,23 @@ Foo
 </ul>
 //= = = = = = = = = = = = = = = = = = = = = = = =//
 
+
+15: A paragraph split by a delimiter row must not be closed by a later setext underline
+//- - - - - - - - -//
+0
+0
+-|
+-
+//- - - - - - - - -//
+<p>0</p>
+<table>
+<thead>
+<tr>
+<th>0</th>
+</tr>
+</thead>
+</table>
+<ul>
+<li></li>
+</ul>
+//= = = = = = = = = = = = = = = = = = = = = = = =//
