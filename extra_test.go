@@ -205,6 +205,86 @@ func TestManyCommentPerformance(t *testing.T) {
 	}
 }
 
+func TestDeepNestedListPerformance(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping performance test in short mode")
+	}
+	markdown := New(WithRendererOptions(
+		html.WithXHTML(),
+		html.WithUnsafe(),
+	))
+
+	n := 4000
+	var sb strings.Builder
+	for i := range n {
+		sb.WriteString(strings.Repeat("  ", i))
+		sb.WriteString("* foo\n")
+	}
+	source := []byte(sb.String())
+
+	started := nowMillis()
+	var b bytes.Buffer
+	_ = markdown.Convert(source, &b)
+	finished := nowMillis()
+	if (finished - started) > int64(5000*testTimeoutMultiplier) {
+		t.Error("Parsing deep nested lists took too long")
+	}
+}
+
+func TestDeepNestedListWithBlankLinesPerformance(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping performance test in short mode")
+	}
+	markdown := New(WithRendererOptions(
+		html.WithXHTML(),
+		html.WithUnsafe(),
+	))
+
+	n := 4000
+	var sb strings.Builder
+	for i := range n {
+		sb.WriteString(strings.Repeat("  ", i))
+		sb.WriteString("* foo\n")
+		sb.WriteString(strings.Repeat(" ", 2*i))
+		sb.WriteString("\n")
+	}
+	source := []byte(sb.String())
+
+	started := nowMillis()
+	var b bytes.Buffer
+	_ = markdown.Convert(source, &b)
+	finished := nowMillis()
+	if (finished - started) > int64(5000*testTimeoutMultiplier) {
+		t.Error("Parsing deep nested lists with blank lines took too long")
+	}
+}
+
+func TestDeepNestedTabIndentedListPerformance(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping performance test in short mode")
+	}
+	markdown := New(WithRendererOptions(
+		html.WithXHTML(),
+		html.WithUnsafe(),
+	))
+
+	n := 2000
+	var sb strings.Builder
+	for i := range n {
+		sb.WriteString(strings.Repeat("\t", i))
+		sb.WriteString("* foo\n")
+	}
+	source := []byte(sb.String())
+
+	started := nowMillis()
+	var b bytes.Buffer
+	_ = markdown.Convert(source, &b)
+	finished := nowMillis()
+	if (finished - started) > int64(5000*testTimeoutMultiplier) {
+		t.Error("Parsing deep nested tab-indented lists took too long")
+	}
+}
+
 func TestDangerousURLStringCase(t *testing.T) {
 	markdown := New()
 

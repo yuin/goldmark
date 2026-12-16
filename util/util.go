@@ -262,6 +262,23 @@ func IndentWidth(bs []byte, currentPos int) (width, pos int) {
 	return
 }
 
+// IndentWidthN is like [IndentWidth] but stops scanning once the width
+// reaches limit, so that the cost does not depend on the length of the indent.
+func IndentWidthN(bs []byte, currentPos, limit int) (width, pos int) {
+	for pos < len(bs) && width < limit {
+		switch bs[pos] {
+		case ' ':
+			width++
+		case '\t':
+			width += TabWidth(currentPos + width)
+		default:
+			return
+		}
+		pos++
+	}
+	return
+}
+
 // FirstNonSpacePosition returns a position line that is a first nonspace
 // character.
 func FirstNonSpacePosition(bs []byte) int {

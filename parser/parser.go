@@ -1067,6 +1067,13 @@ type lineStat struct {
 	isBlank bool
 }
 
+func isBlankLineReader(reader text.Reader, line []byte) bool {
+	if br, ok := reader.(interface{ IsBlankLine() bool }); ok {
+		return br.IsBlankLine()
+	}
+	return util.IsBlank(line)
+}
+
 func isBlankLine(lineNum, level int, stats []lineStat) bool {
 	l := len(stats)
 	if l == 0 {
@@ -1113,7 +1120,15 @@ func (p *parser) parseBlocks(parent ast.Node, reader text.Reader, pc Context) {
 					return
 				}
 				lineNum, _ := reader.Position()
-				blankLines = append(blankLines, lineStat{lineNum, i, util.IsBlank(line)})
+				if n := len(blankLines); n > 0 && blankLines[n-1].lineNum != lineNum {
+					// only the previous line is referenced
+					k := 0
+					for k < n && blankLines[k].lineNum < lineNum-1 {
+						k++
+					}
+					blankLines = blankLines[:copy(blankLines, blankLines[k:])]
+				}
+				blankLines = append(blankLines, lineStat{lineNum, i, isBlankLineReader(reader, line)})
 				// If node is a paragraph, p.openBlocks determines whether it is continuable.
 				// So we do not process paragraphs here.
 				if !ast.IsParagraph(be.Node) {

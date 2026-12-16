@@ -158,7 +158,7 @@ func (b *listParser) Open(parent ast.Node, reader text.Reader, pc Context) (ast.
 func (b *listParser) Continue(node ast.Node, reader text.Reader, pc Context) State {
 	list := node.(*ast.List)
 	line, seg := reader.PeekLine()
-	if util.IsBlank(line) {
+	if isBlankLineReader(reader, line) {
 		if node.LastChild().ChildCount() == 0 {
 			pc.Set(emptyListItemWithBlankLines, listItemFlagValue)
 		}
@@ -187,7 +187,7 @@ func (b *listParser) Continue(node ast.Node, reader text.Reader, pc Context) Sta
 	//
 	offset := lastOffset(node)
 	lastIsEmpty := node.LastChild().ChildCount() == 0
-	indent, _ := util.IndentWidth(line, reader.LineOffset())
+	indent, _ := util.IndentWidthN(line, reader.LineOffset(), max(offset, 4))
 
 	if indent < offset || lastIsEmpty {
 		if indent < 4 {
