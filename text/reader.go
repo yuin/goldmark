@@ -172,7 +172,11 @@ func (r *reader) Peek() byte {
 func (r *reader) PeekLine() ([]byte, Segment) {
 	if r.pos.Start >= 0 && r.pos.Start < r.sourceLength && r.pos.Start < r.pos.Stop {
 		if r.peekedLine == nil {
-			r.peekedLine = r.pos.Bytes(r.Source())
+			if r.pos.Padding == 0 && !r.pos.ForceNewline {
+				r.peekedLine = r.source[r.pos.Start:r.pos.Stop]
+			} else {
+				r.peekedLine = r.pos.Bytes(r.Source())
+			}
 		}
 		return r.peekedLine, r.pos
 	}
@@ -280,22 +284,15 @@ func (r *reader) AdvanceToEOL() {
 	}
 
 	oldStart, oldPadding := r.pos.Start, r.pos.Padding
-	i := -1
-	if r.peekedLine != nil {
-		r.pos.Start += len(r.peekedLine) - r.pos.Padding - 1
-		if r.source[r.pos.Start] == '\n' {
-			i = 0
-		}
-	}
-	if i == -1 {
-		i = bytes.IndexByte(r.source[r.pos.Start:], '\n')
-	}
-	r.peekedLine = nil
-	if i != -1 {
+	if r.pos.Start < r.pos.Stop && r.pos.Stop <= r.sourceLength && r.source[r.pos.Stop-1] == '\n' {
+		// The current segment already ends right after a newline.
+		r.pos.Start = r.pos.Stop - 1
+	} else if i := bytes.IndexByte(r.source[r.pos.Start:], '\n'); i != -1 {
 		r.pos.Start += i
 	} else {
 		r.pos.Start = r.sourceLength
 	}
+	r.peekedLine = nil
 	r.pos.Padding = 0
 	if r.pos.Start != oldStart || oldPadding != 0 {
 		r.lineOffset = -1
@@ -525,16 +522,37 @@ func (r *blockReader) Advance(n int) {
 	}
 
 	r.lineOffset = -1
-	for ; n > 0; n-- {
-		if r.pos.Padding != 0 {
-			r.pos.Padding--
+	for n > 0 {
+		if p := r.pos.Padding; p != 0 {
+			if p >= n {
+				r.pos.Padding = p - n
+				break
+			}
+			r.pos.Padding = 0
+			n -= p
 			continue
 		}
-		if r.pos.Start >= r.pos.Stop-1 && r.pos.Stop < r.last {
+		stop := r.pos.Stop
+		if r.pos.Start >= stop-1 && stop < r.last {
 			r.AdvanceLine()
+			n--
 			continue
 		}
-		r.pos.Start++
+		limit := r.last
+		if stop < r.last {
+			limit = stop - 1
+		}
+		avail := limit - r.pos.Start
+		if avail <= 0 {
+			r.pos.Start++
+			n--
+			continue
+		}
+		if avail > n {
+			avail = n
+		}
+		r.pos.Start += avail
+		n -= avail
 	}
 }
 

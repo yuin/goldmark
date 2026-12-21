@@ -3,7 +3,9 @@ package html
 
 import (
 	"bytes"
+	"encoding/binary"
 	"io"
+	"math/bits"
 	"strconv"
 	"strings"
 	"unicode"
@@ -915,54 +917,69 @@ type textWriter struct {
 	w util.BufWriter
 }
 
-var htmlEscapedBytes = [5]byte{0x00, '"', '&', '<', '>'}
+const textWriterJumpThreshold = 8
 
-const textWriterJumpThreshold = 32
+// SWAR (SIMD within a register) helpers for scanning 8 bytes at a time
+// without architecture specific intrinsics.
+const (
+	swarOnes  uint64 = 0x0101010101010101
+	swarHighs uint64 = 0x8080808080808080
+
+	// '"' (0x22) and '&' (0x26) differ only in bit 2, and '<' (0x3c) and '>'
+	// (0x3e) differ only in bit 1, so each pair shares one comparison.
+	swarSetBit2   uint64 = 0x0404040404040404
+	swarClearBit1 uint64 = 0xfdfdfdfdfdfdfdfd
+)
+
+func swarZeroMask(word uint64, b byte) uint64 {
+	x := word ^ (swarOnes * uint64(b))
+	return (x - swarOnes) & ^x & swarHighs
+}
+
+// indexEscapeHTMLByte returns the index of the first byte in p that needs HTML
+// escaping, or -1 if there is none. Keep this in sync with
+// [util.EscapeHTMLByte].
+func indexEscapeHTMLByte(p []byte) int {
+	i := 0
+	for ; i+8 <= len(p); i += 8 {
+		w := binary.LittleEndian.Uint64(p[i:])
+		mask := swarZeroMask(w, 0) |
+			swarZeroMask(w|swarSetBit2, '&') |
+			swarZeroMask(w&swarClearBit1, '<')
+		if mask != 0 {
+			return i + bits.TrailingZeros64(mask)>>3
+		}
+	}
+	for ; i < len(p); i++ {
+		if util.EscapeHTMLByte(p[i]) != nil {
+			return i
+		}
+	}
+	return -1
+}
 
 func (w *textWriter) Write(p []byte) (int, error) {
 	l := len(p)
 	if l < textWriterJumpThreshold {
 		return w.writeShort(p)
 	}
-	var positions [len(htmlEscapedBytes)]int
-	found := false
-	for k, c := range htmlEscapedBytes {
-		positions[k] = bytes.IndexByte(p, c)
-		found = found || positions[k] != -1
-	}
-	if !found {
-		return w.w.Write(p)
-	}
 	n := 0
-	for {
-		i := -1
-		for _, pos := range positions {
-			if pos != -1 && (i == -1 || pos < i) {
-				i = pos
-			}
-		}
-		if i == -1 {
+	for n < l {
+		rel := indexEscapeHTMLByte(p[n:])
+		if rel < 0 {
 			break
 		}
+		i := n + rel
 		if i > n {
 			wr, err := w.w.Write(p[n:i])
 			if err != nil {
 				return n + wr, err
 			}
-			n = i
 		}
 		if _, err := w.w.Write(util.EscapeHTMLByte(p[i])); err != nil {
-			return n, err
+			return i, err
 		}
 		n = i + 1
-		for k, pos := range positions {
-			if pos != -1 && pos < n {
-				positions[k] = -1
-				if idx := bytes.IndexByte(p[n:], htmlEscapedBytes[k]); idx != -1 {
-					positions[k] = n + idx
-				}
-			}
-		}
 	}
 	if n < l {
 		wr, err := w.w.Write(p[n:])

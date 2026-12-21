@@ -774,6 +774,7 @@ type parser struct {
 	config                *Config
 	initSync              sync.Once
 	triggerable           [256]bool
+	inlineSpecial         [256]bool
 }
 
 type withBlockParsers struct {
@@ -993,6 +994,9 @@ func (p *parser) Parse(source []byte, opts ...ParseOption) ast.Node {
 			} else if flags&charFlagSpace != 0 && hasSpaceParser {
 				p.triggerable[c] = true
 			}
+			// inlineSpecial marks bytes that can affect inline parsing, so
+			// they are the only bytes the inline scanner has to stop at.
+			p.inlineSpecial[c] = p.triggerable[c] || c == '\\' || c == '\n'
 		}
 		p.config.paragraphTransformers.Sort()
 		for _, v := range p.config.paragraphTransformers {
@@ -1354,7 +1358,20 @@ func (p *parser) parseBlock(block text.BlockReader, parent ast.Node, pc Context)
 
 		l, startPosition := block.Position()
 		n := 0
-		for i := range lineLength {
+		i := 0
+		for i < lineLength {
+			if i != 0 && !escaped {
+				// Skip bytes that cannot affect inline parsing.
+				j := i
+				for j < lineLength && !p.inlineSpecial[line[j]] {
+					j++
+				}
+				n += j - i
+				i = j
+				if i >= lineLength {
+					break
+				}
+			}
 			c := line[i]
 			if c == '\n' {
 				break
@@ -1407,17 +1424,20 @@ func (p *parser) parseBlock(block text.BlockReader, parent ast.Node, pc Context)
 			if escaped {
 				escaped = false
 				n++
+				i++
 				continue
 			}
 
 			if c == '\\' {
 				escaped = true
 				n++
+				i++
 				continue
 			}
 
 			escaped = false
 			n++
+			i++
 		}
 		if n != 0 {
 			block.Advance(n)

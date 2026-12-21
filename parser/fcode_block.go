@@ -73,7 +73,11 @@ func (b *fencedCodeBlockParser) Continue(node ast.Node, reader text.Reader, pc C
 	line, segment := reader.PeekLine()
 	fdata := pc.Get(fencedCodeBlockInfoKey).(*fenceData)
 
-	w, pos := util.IndentWidth(line, reader.LineOffset())
+	w := 0
+	pos := 0
+	if len(line) > 0 && (line[0] == ' ' || line[0] == '\t') {
+		w, pos = util.IndentWidth(line, reader.LineOffset())
+	}
 	if w < 4 {
 		i := pos
 		for i < len(line) && line[i] == fdata.char {
@@ -85,7 +89,11 @@ func (b *fencedCodeBlockParser) Continue(node ast.Node, reader text.Reader, pc C
 			return Close
 		}
 	}
-	pos, padding := util.IndentPositionPadding(line, reader.LineOffset(), segment.Padding, fdata.indent)
+	padding := segment.Padding
+	if w != 0 || fdata.indent != 0 {
+		pos, padding = util.IndentPositionPadding(line, reader.LineOffset(), segment.Padding, fdata.indent)
+	}
+
 	if pos < 0 {
 		pos = max(0, util.FirstNonSpacePosition(line)) - segment.Padding
 		padding = 0

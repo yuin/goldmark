@@ -658,19 +658,19 @@ goldmark/v2 is designed to keep an easy-to-use doubly linked list AST (which has
 ----------------------------------------
 Benchmarking testdata/commonmark-spec.md
 ----------------------------------------
-BenchmarkMarkdown/gomarkdown-16                       85          14283823 ns/op         7655574 B/op      99190 allocs/op
-BenchmarkMarkdown/Lute-16                             69          17599355 ns/op        13832973 B/op      32490 allocs/op
-BenchmarkMarkdown/golang-commonmark-16               174           6794806 ns/op         2688953 B/op      20127 allocs/op
-BenchmarkMarkdown/goldmark/v2-16                     248           4828235 ns/op         1941530 B/op      10638 allocs/op
-BenchmarkMarkdown/goldmark/v1-16                     196           6048421 ns/op         2537195 B/op      14470 allocs/op
+BenchmarkMarkdown/gomarkdown-16                       90          13198697 ns/op         7651317 B/op      99189 allocs/op
+BenchmarkMarkdown/Lute-16                             67          18343079 ns/op        13832975 B/op      32490 allocs/op
+BenchmarkMarkdown/golang-commonmark-16               189           6661620 ns/op         2703583 B/op      20129 allocs/op
+BenchmarkMarkdown/goldmark/v2-16                     309           4029639 ns/op         1966193 B/op      10639 allocs/op
+BenchmarkMarkdown/goldmark/v1-16                     205           5465538 ns/op         2527971 B/op      14468 allocs/op
 ----------------------------------------
 Benchmarking testdata/github-basic-writing-and-formatting-syntax-ja.md
 ----------------------------------------
-BenchmarkMarkdown/gomarkdown#01-16                   608           1879263 ns/op          745893 B/op       7116 allocs/op
-BenchmarkMarkdown/Lute#01-16                         469           2633248 ns/op         2015526 B/op       7968 allocs/op
-BenchmarkMarkdown/golang-commonmark#01-16                    823           1369813 ns/op          543785 B/op       3492 allocs/op
-BenchmarkMarkdown/goldmark/v2#01-16                         1642            630448 ns/op          253495 B/op       1275 allocs/op
-BenchmarkMarkdown/goldmark/v1#01-16                         1044           1172630 ns/op          359000 B/op       1762 allocs/op
+BenchmarkMarkdown/gomarkdown#01-16                           702           1653346 ns/op          737312 B/op       7114 allocs/op
+BenchmarkMarkdown/Lute#01-16                                 528           2146855 ns/op         2015521 B/op       7968 allocs/op
+BenchmarkMarkdown/golang-commonmark#01-16                    903           1265795 ns/op          539184 B/op       3491 allocs/op
+BenchmarkMarkdown/goldmark/v2#01-16                         2166            500094 ns/op          257532 B/op       1276 allocs/op
+BenchmarkMarkdown/goldmark/v1#01-16                         1075           1021286 ns/op          356196 B/op       1761 allocs/op
 ```
 
 ## Extensions

@@ -622,8 +622,30 @@ func (l Lines) WriteTo(w io.Writer, source []byte) (int, error) {
 	if len(l.segs) == 1 {
 		return w.Write(l.segs[0].Bytes(source))
 	}
+
+	segs := l.segs
 	n := 0
-	for _, seg := range l.segs {
+	for i := 0; i < len(segs); {
+		seg := segs[i]
+		if seg.Padding == 0 && (!seg.ForceNewline || segHasNewline(source, seg)) {
+			start, stop := seg.Start, seg.Stop
+			j := i + 1
+			for ; j < len(segs); j++ {
+				next := segs[j]
+				if next.Start != stop || next.Padding != 0 ||
+					(next.ForceNewline && !segHasNewline(source, next)) {
+					break
+				}
+				stop = next.Stop
+			}
+			written, err := w.Write(source[start:stop])
+			n += written
+			if err != nil {
+				return n, err
+			}
+			i = j
+			continue
+		}
 		b := seg.Bytes(source)
 		written, err := w.Write(b)
 		n += written
@@ -631,14 +653,19 @@ func (l Lines) WriteTo(w io.Writer, source []byte) (int, error) {
 			return n, err
 		}
 		if seg.ForceNewline && (len(b) == 0 || b[len(b)-1] != '\n') {
-			written, err := w.Write([]byte{'\n'})
+			written, err := w.Write(newlineBytes)
 			n += written
 			if err != nil {
 				return n, err
 			}
 		}
+		i++
 	}
 	return n, nil
+}
+
+func segHasNewline(source []byte, seg Segment) bool {
+	return seg.Start < seg.Stop && seg.Stop <= len(source) && source[seg.Stop-1] == '\n'
 }
 
 // IsOwned returns true if this value is an owned string not derived from
@@ -648,6 +675,8 @@ func (l Lines) IsOwned() bool {
 }
 
 var space = []byte(" ")
+
+var newlineBytes = []byte{'\n'}
 
 // A Segment struct holds information about source positions.
 type Segment struct {
